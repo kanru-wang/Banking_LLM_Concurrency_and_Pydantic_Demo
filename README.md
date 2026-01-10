@@ -13,36 +13,69 @@ Both modes share:
 
 The demo generates dummy retail-banking webchat conversations and asks the model to return a structured triage object.
 
-Example output:
+For demo purposes, Async processing has two more tasks than ThreadPool: Preparing escalation note, and heuristic check.
+
+Example output for Async processing:
 
     {
       "conversation_id": "conv_003",
-      "product": "credit_card",
-      "issue_category": "card_dispute",
-      "card_last4": "3286",
-      "urgency": 3,
-      "sentiment": "frustrated",
-      "issue_detail": "Unrecognized charge of $79.99 for 'STREAM+' on statement.",
-      "summary": "Customer reports unrecognized charge; dispute will be lodged.",
-      "recommended_action": "raise_dispute",
-      "requires_human": true,
-      "escalation_team": "cards",
-      "pii_present": false,
-      "evidence_snippets": [
-        "There is a charge I don't recognize on my statement",
-        "Yes. I never subscribed to that. Card ends with 3286",
-        "I'll raise a dispute and issue a new card"
-      ],
-      "next_steps": [
-        {
-          "step": "Lodge dispute for the charge.",
-          "owner": "bank"
+      "ok": true,
+      "triage": {
+        "conversation_id": "conv_003",
+        "product": "credit_card",
+        "issue_category": "card_dispute",
+        "card_last4": "3286",
+        "urgency": 3,
+        "sentiment": "calm",
+        "issue_detail": "Unrecognized charge of $79.99 'STREAM+' on statement.",
+        "summary": "Customer reports unrecognized charge, dispute will be lodged.",
+        "recommended_action": "raise_dispute",
+        "requires_human": true,
+        "escalation_team": "cards",
+        "pii_present": false,
+        "evidence_snippets": [
+          "Charge of $79.99 'STREAM+' on statement",
+          "Customer never subscribed to that",
+          "Card ends with 3286"
+        ],
+        "next_steps": [
+          {
+            "step": "Lodge dispute and order new card.",
+            "owner": "bank"
+          },
+          {
+            "step": "Notify customer about dispute process.",
+            "owner": "bank"
+          }
+        ]
+      },
+      "escalation_note": {
+        "conversation_id": "conv_003",
+        "escalation_team": "cards",
+        "issue_category": "card_dispute",
+        "note": "Unrecognized charge of $79.99 'STREAM+'. Dispute to be lodged and new card issued. Please expedite process."
+      },
+      "heuristics": {
+        "mentions_fraud": false,
+        "mentions_dispute": true,
+        "mentions_last4": true
+      },
+      "error": null,
+      "metrics": {
+        "model": "gpt-4.1-nano",
+        "total_tokens": 2017,
+        "triage": {
+          "attempts": 1,
+          "retries": 0,
+          "api_latency_s": 1.8004,
+          "total_tokens": 1627
         },
-        {
-          "step": "Send new card to customer.",
-          "owner": "bank"
+        "escalation_note": {
+          "attempts": 1,
+          "total_tokens": 390
         }
-      ]
+      },
+      "skipped": []
     }
 
 ---
@@ -56,8 +89,8 @@ Both of the following methods are help for LLM API calling which is I/O-bound.
 
 ### ThreadPoolExecutor.map (threads)
 Use this when:
-- We want simplicity: “map inputs → get results”
-- Concurrency is modest (e.g., a few to a few dozen in-flight calls)
+- We want simplicity: “map inputs → get results”.
+- Concurrency is modest (e.g., a few to a few dozen in-flight calls).
 - At low concurrency, async’s “lower overhead” advantage isn’t very noticeable, so simplicity usually wins.
 
 How it works:
@@ -68,8 +101,11 @@ How it works:
 ### asyncio.gather (async)
 Use this when:
 - We need many (say 50–500) in-flight requests (sent but hasn’t finished) and want that without creating lots of OS threads (async can handle many concurrent I/O waits with fewer threads).
-- We are building an async app (FastAPI/Starlette/etc.)
-- We want natural “per-task backoff”: one task sleeps, others keep running
+- We are building an async app (FastAPI/Starlette/etc.).
+- We want natural “per-task backoff”: one task sleeps, others keep running.
+- We want to skip the downstream step when some conditions aren’t met (therefore save time) <- Enabled with DAG pipeline
+- We want to avoid saving intermediate-result for multi-step tasks <- Enabled with DAG pipeline
+- Notice that DAG pipelines are also possible for ThreadPool.
 
 How it works:
 - Instead of “many OS threads each waiting”, we can have many tasks managed by one thread (or a small number of threads), where a event loop decides which task gets CPU time next.

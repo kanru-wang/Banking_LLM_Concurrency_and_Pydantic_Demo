@@ -145,9 +145,7 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
----
-
-## Configure API key (Windows CMD)
+### 2) Configure API key (Windows CMD)
 
 Set env vars for the current CMD session:
 

@@ -13,9 +13,9 @@ Both modes share:
 
 The demo generates dummy retail-banking webchat conversations and asks the model to return a structured triage object.
 
-For demo purposes, Async processing has two more tasks than ThreadPool: Preparing escalation note, and heuristic check.
+For demo purposes, the Async mode has two more tasks than ThreadPool: Preparing escalation note, and heuristic check.
 
-Example output for Async processing:
+Example output for the Async mode:
 
     {
       "conversation_id": "conv_003",
@@ -80,14 +80,14 @@ Example output for Async processing:
 
 ---
 
-## When to prefer ThreadPool vs async
+## When to prefer ThreadPool vs Async
 
 ### I/O-bound
 An API call is mostly waiting on the network (send request → wait → receive response). Our CPU is idle during the wait.
 I/O-bound means the time is dominated by waiting for input/output (network, disk), not crunching numbers.
 Both of the following methods are help for LLM API calling which is I/O-bound.
 
-### ThreadPoolExecutor.map (threads)
+### ThreadPoolExecutor.map
 Use this when:
 - We want simplicity: “map inputs → get results”.
 - Concurrency is modest (e.g., a few to a few dozen in-flight calls).
@@ -98,7 +98,7 @@ How it works:
 - While one thread is waiting for the API, other threads can also wait on their own calls.
 - Threads have overhead (memory + OS scheduling), so using very high thread counts can get heavy.
 
-### asyncio.gather (async)
+### asyncio.gather
 Use this when:
 - We need many (say 50–500) in-flight requests (sent but hasn’t finished) and want that without creating lots of OS threads (async can handle many concurrent I/O waits with fewer threads).
 - We are building an async app (FastAPI/Starlette/etc.).
@@ -118,11 +118,12 @@ How it works:
 - `src/llm_client.py`:
   - Same task, two calling styles (threadpool vs async)
   - Per-task exponential backoff retry
+  - Sending the Pydantic schema as an API parameter `text_format=ConversationTriage`
 - `src/rate_limit.py`:
-  - `acquire()` asks permission to make ONE API attempt now.
+  - `acquire() / acquire_async()` asks permission to make ONE API attempt now.
   - Each timestamp in the Sliding-window deque means an attempt happened at time T.
-  - Removing old timestamp means attempts older than the last window_seconds are no longer count toward attempts_per_window.
-  - If we haven’t used up our quota of attempts in the last window, record an attempt and then call. Otherwise, sleep until the oldest recorded attempt falls out of the window, then try again.
+  - Removing old timestamp means attempts older than the last window_seconds are no longer count toward attempts_per_window (the current window).
+  - If we haven’t used up our quota of attempts in the last window, record an attempt and then proceed calling. Otherwise, sleep until the oldest recorded attempt falls out of the window, then try again.
 - `src/schema.py`:
   - Pydantic constraints + cross-field validation
   - Use Pydantic `Enum` class for multiple chose task; use Pydantic `Annotated[...]` for length limits, regex pattern, numeric bounds, list size bounds.
